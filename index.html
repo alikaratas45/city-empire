@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CITY EMPIRE</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">CE</span><div><strong>CITY EMPIRE</strong><small>BELEDİYE YÖNETİMİ</small></div></div>
+        <div class="stats">
+          <div class="stat"><span>Bütçe</span><strong id="budget">₺ 250.000</strong></div>
+          <div class="stat"><span>Nüfus</span><strong id="population">48</strong><small id="visible-citizens">12 yaya</small></div>
+          <div class="stat"><span>Mutluluk</span><strong id="happiness">82%</strong></div>
+          <div class="stat"><span>Turist</span><strong id="tourists">18</strong></div>
+        </div>
+        <div class="clock-panel">
+          <span id="season">İlkbahar</span>
+          <strong id="time">08:30</strong>
+          <small id="date">23 Nisan 2026</small>
+        </div>
+        <div class="speed-controls">
+          <button data-speed="0" title="Duraklat">Ⅱ</button>
+          <button class="active" data-speed="1" title="Normal hız">1×</button>
+          <button data-speed="2" title="Hızlı">2×</button>
+          <button data-speed="3" title="Çok hızlı">3×</button>
+          <button id="save-button" title="Kaydet">Kaydet</button>
+          <button id="export-button" title="JSON dışa aktar">Dışa Aktar</button>
+          <button id="import-button" title="JSON içe aktar">İçe Aktar</button>
+          <input id="import-file" type="file" accept="application/json" hidden />
+        </div>
+        <button id="auth-button" class="auth-button" title="Google ile giriş">Google ile giriş</button>
+      </header>
+
+      <aside class="left-panel panel">
+        <section>
+          <h3>Görevler</h3>
+          <div class="task active"><span>01</span><div><strong>İlk yolu inşa et</strong><small>0 / 1 yol parçası</small></div></div>
+          <div class="task"><span>02</span><div><strong>Bir konut kur</strong><small>0 / 1 ev</small></div></div>
+        </section>
+        <section>
+          <h3>Son bildirimler</h3>
+          <div id="notifications" class="notifications">
+            <div class="notification"><i></i><span>Belediyeye hoş geldiniz.</span></div>
+          </div>
+        </section>
+        <section class="city-health">
+          <h3>Şehir Durumu</h3>
+          <div>Sağlık <strong id="health-stat">75%</strong></div>
+          <div>Eğitim <strong id="education-stat">60%</strong></div>
+          <div>Güvenlik <strong id="security-stat">70%</strong></div>
+          <div>Altyapı <strong id="infrastructure-stat">55%</strong></div>
+          <div>Çevre <strong id="environment-stat">85%</strong></div>
+        </section>
+        <section class="advisor">
+          <h3>Belediye Danışmanı</h3>
+          <div id="advisor-list" class="advisor-list"></div>
+        </section>
+      </aside>
+
+      <aside class="right-panel panel" id="right-panel">
+        <div class="panel-heading"><span id="panel-title">İNŞAAT</span><strong id="selected-name">Yol</strong></div>
+        <div class="building-preview" id="building-preview">CE</div>
+        <dl>
+          <div><dt>Maliyet</dt><dd id="selected-cost">₺ 1.200</dd></div>
+          <div><dt>Bakım</dt><dd id="selected-maintenance">₺ 40 / gün</dd></div>
+          <div><dt>Kapasite</dt><dd id="selected-capacity">-</dd></div>
+          <div class="building-stat" id="residents-row" hidden><dt>Yerleşik</dt><dd id="selected-residents">-</dd></div>
+          <div class="building-stat" id="vacancies-row" hidden><dt>Boş konut kapasitesi</dt><dd id="selected-vacancies">-</dd></div>
+          <div class="building-stat" id="workers-row" hidden><dt>Çalışan</dt><dd id="selected-workers">-</dd></div>
+          <div class="building-stat" id="students-row" hidden><dt>Öğrenci</dt><dd id="selected-students">-</dd></div>
+          <div class="building-stat" id="location-row" hidden><dt>Konum (X / Z)</dt><dd id="selected-location">-</dd></div>
+        </dl>
+        <button id="rotate-button" class="primary-button">Binası Döndür <kbd>R</kbd></button>
+        <button id="move-button" class="ghost-button">Seçili Yapıyı Taşı</button>
+        <button id="demolish-button" class="danger-button">Yapıyı Yık <kbd>Del</kbd></button>
+        <button id="cancel-button" class="ghost-button">İnşaatı İptal Et</button>
+      </aside>
+
+      <nav class="bottom-bar">
+        <button class="build-category active" data-category="road"><span class="cat-icon">═</span><strong>Yol</strong></button>
+        <button class="build-category" data-category="housing"><span class="cat-icon">⌂</span><strong>Konut</strong></button>
+        <button class="build-category" data-category="commerce"><span class="cat-icon">▦</span><strong>Ticaret</strong></button>
+        <button class="build-category" data-category="industry"><span class="cat-icon">▥</span><strong>Sanayi</strong></button>
+        <button class="build-category" data-category="public"><span class="cat-icon">♟</span><strong>Kamu</strong></button>
+        <button class="build-category" data-category="tourism"><span class="cat-icon">◇</span><strong>Turizm</strong></button>
+        <button class="build-category" data-category="transport"><span class="cat-icon">▰</span><strong>Ulaşım</strong></button>
+        <button class="build-category" data-category="infrastructure"><span class="cat-icon">⌁</span><strong>Alt Yapı</strong></button>
+        <button class="build-category" data-category="utilities"><span class="cat-icon">ϟ</span><strong>Altyapı İd.</strong></button>
+        <button class="build-category" data-category="education"><span class="cat-icon">◆</span><strong>Eğitim</strong></button>
+      </nav>
+
+      <div class="build-menu" id="build-menu"></div>
+      <button class="demolish-mode" id="bottom-demolish" title="Yıkma modunu aç">Yık / Sil</button>
+
+      <div class="camera-help">WASD <span>Hareket</span> · Fare <span>Döndür / Kaydır</span> · R <span>Döndür</span></div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

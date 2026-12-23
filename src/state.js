@@ -1,0 +1,257 @@
+function sameBuilding(left,right) {
+  return left.category===right.category && left.id===right.id && left.x===right.x && left.z===right.z;
+}
+
+export class GameState {
+  constructor() {
+    const saved = localStorage.getItem("city-empire-save");
+    this.budget = 250000;
+    this.population = 0;
+    this.happiness = 82;
+    this.tourists = 0;
+    this.speed = 1;
+    this.day = 23;
+    this.month = 4;
+    this.year = 2026;
+    this.hour = 8.5;
+    this.roads = 0;
+    this.houses = 0;
+    this.items = [];
+    this.accumulator = 0;
+    this.health = 75;
+    this.education = 60;
+    this.security = 70;
+    this.infrastructure = 55;
+    this.environment = 85;
+    this.incidents = [];
+    this.worldInitialized = false;
+    if (saved) this.load(saved);
+  }
+
+  ensureStarterTown(catalog) {
+    if (!this.worldInitialized) {
+      if (this.items.length===0) {
+        const homes=catalog.housing.find((item)=>item.id==="house");
+        const road=catalog.road.find((item)=>item.id==="asphalt");
+        for (const [x,z] of [[-4,-3],[-1,-3],[2,-3],[-4,3],[-1,3],[2,3]]) {
+          this.items.push({...homes,x,z,rotation:0,residents:8});
+        }
+        for (let x=-5;x<=4;x++) this.items.push({...road,x,z:0,rotation:0});
+        this.population=48;
+        this.houses=6;
+        this.roads=10;
+        this.tourists=0;
+      }
+      this.worldInitialized=true;
+    }
+    for(const item of this.items) {
+      const definition=catalog[item.category]?.find((entry)=>entry.id===item.id);
+      if(!definition) continue;
+      for(const field of ["residentCapacity","initialResidents","workerCapacity","studentCapacity"]) {
+        if(item[field]===undefined&&definition[field]!==undefined) item[field]=definition[field];
+      }
+    }
+    this.migrateResidents();
+    this.save();
+  }
+
+  setSpeed(speed) { this.speed = speed; }
+
+  placeItem(item) {
+    if (this.budget < item.cost) return false;
+    this.budget -= item.cost;
+    const placed={...item};
+    if (item.category === "road") this.roads++;
+    if (item.category === "housing") {
+      this.houses++;
+      const newResidents=Math.min(item.residentCapacity||0,item.initialResidents||0);
+      placed.residents=newResidents;
+      this.population+=newResidents;
+    }
+    this.items.push(placed);
+    if (item.category === "tourism") this.tourists += item.id === "hotel" ? 40 : 12;
+    this.save();
+    return true;
+  }
+
+  demolishItem(item) {
+    const index = this.items.findIndex((entry) =>
+      entry.category === item.category && entry.id === item.id && entry.x === item.x && entry.z === item.z
+    );
+    if (index === -1) return;
+    const [removed] = this.items.splice(index,1);
+    this.budget += Math.round(removed.cost * 0.25);
+    if (removed.category === "road") this.roads = Math.max(0, this.roads - 1);
+    if (removed.category === "housing") {
+      this.houses = Math.max(0, this.houses - 1);
+      this.population = Math.max(0, this.population - (removed.residents ?? removed.initialResidents ?? 0));
+    }
+    if (removed.category === "tourism") this.tourists = Math.max(0, this.tourists - (removed.id === "hotel" ? 40 : 12));
+    this.save();
+  }
+
+  moveItem(oldItem,newItem) {
+    const index=this.items.findIndex((entry) =>
+      entry.category===oldItem.category && entry.id===oldItem.id && entry.x===oldItem.x && entry.z===oldItem.z
+    );
+    if (index===-1) return false;
+    this.items[index]={...this.items[index],x:newItem.x,z:newItem.z,rotation:newItem.rotation};
+    this.save();
+    return true;
+  }
+
+  migrateResidents() {
+    let unassigned=Math.max(0,this.population);
+    for(const item of this.items) {
+      if(item.category!=="housing") continue;
+      const capacity=item.residentCapacity||item.initialResidents||0;
+      const desired=item.residents===undefined || (item.residents===0&&item.initialResidents>0)
+        ? item.initialResidents
+        : item.residents;
+      item.residents=Math.min(capacity,desired,unassigned);
+      unassigned-=item.residents;
+    }
+  }
+
+  getBuildingInfo(item) {
+    let workers=Math.floor(Math.max(0,this.population)*.45);
+    let students=Math.floor(this.population*.22);
+    let assignedWorkers=0;
+    let assignedStudents=0;
+
+    for(const entry of this.items) {
+      if(entry.workerCapacity) {
+        const assigned=Math.min(workers,entry.workerCapacity);
+        workers-=assigned;
+        if(sameBuilding(entry,item)) assignedWorkers=assigned;
+      }
+      if(entry.studentCapacity) {
+        const assigned=Math.min(students,entry.studentCapacity);
+        students-=assigned;
+        if(sameBuilding(entry,item)) assignedStudents=assigned;
+      }
+    }
+
+    const stored=this.items.find((entry)=>sameBuilding(entry,item))||item;
+    const residentCapacity=stored.residentCapacity||item.residentCapacity||0;
+    return {
+      residents:item.category==="housing"?(stored.residents||0):null,
+      vacancies:item.category==="housing"?Math.max(0,residentCapacity-(stored.residents||0)):null,
+      residentCapacity:item.category==="housing"?residentCapacity:null,
+      workers:item.workerCapacity?assignedWorkers:null,
+      workerCapacity:item.workerCapacity||null,
+      students:item.studentCapacity?assignedStudents:null,
+      studentCapacity:item.studentCapacity||null
+    };
+  }
+
+  update(delta) {
+    this.accumulator += delta * this.speed;
+    if (this.accumulator < 1) return;
+    this.accumulator = 0;
+    this.hour += 0.15;
+    if (this.hour >= 24) {
+      this.hour -= 24;
+      this.day++;
+      this.applyDailyEconomy();
+      if (this.day > 30) { this.day=1; this.month++; }
+      if (this.month > 12) { this.month=1; this.year++; }
+    }
+  }
+
+  applyDailyEconomy() {
+    const income = this.population * 18 + this.items.length * 35 + this.tourists * 12;
+    const expenses = this.items.reduce((sum,item)=>sum+(item.maintenance||0),0);
+    this.budget += income - expenses;
+    this.recalculateServices();
+    this.generateIncident();
+    this.save();
+  }
+
+  recalculateServices() {
+    const count=(category,id) => this.items.filter((item)=>item.category===category && (!id||item.id===id)).length;
+    const housing=count("housing");
+    const health=count("public","hospital");
+    const education=count("public","school")+count("education");
+    const police=count("public","police");
+    const fire=count("public","fire");
+    const power=count("utilities","powerplant")+count("utilities","solar");
+    const water=count("utilities","watertower")+count("utilities","waterplant");
+    const roads=count("road");
+    const parks=count("tourism","park");
+    this.health=Math.max(0,Math.min(100,70+health*18-water*4-health*4));
+    this.education=Math.max(0,Math.min(100,55+education*15-this.population*0.02));
+    this.security=Math.max(0,Math.min(100,55+police*15+fire*10));
+    this.infrastructure=Math.max(0,Math.min(100,45+roads*3+power*10+water*12));
+    this.environment=Math.max(15,Math.min(100,82+parks*6-this.items.filter((item)=>item.category==="industry").length*8));
+    const services=this.health+this.education+this.security+this.infrastructure+this.environment;
+    this.happiness=Math.max(5,Math.min(100,Math.round(services/5-this.items.filter((item)=>item.category==="industry").length*2)));
+    if (housing>0 && this.population===0) this.population=count("housing","house")*8+count("housing","apartment")*85+count("housing","villa")*18;
+  }
+
+  generateIncident() {
+    if (!this.items.length) return;
+    const chance=Math.random();
+    let incident=null;
+    if (chance<0.22) incident={type:"Hastalık",title:"Mahallede grip vakaları artışı",severity:"orta"};
+    else if (chance<0.38) incident={type:"Kaza",title:"Ana arterde trafik kazası",severity:"orta"};
+    else if (chance<0.48) incident={type:"Yangın",title:"Sanayi bölgesinde küçük yangın",severity:"yüksek"};
+    else if (chance<0.58) incident={type:"Eğlence",title:"Şehir meydanında açık hava etkinliği",severity:"pozitif"};
+    else if (chance<0.64) incident={type:"Hava",title:"Şiddetli rüzgar uyarısı",severity:"düşük"};
+    if (incident) {
+      incident.date=`${this.day} ${this.month}/${this.year}`;
+      this.incidents=[incident,...this.incidents].slice(0,8);
+      if (incident.severity==="yüksek") this.happiness=Math.max(0,this.happiness-4);
+      if (incident.severity==="pozitif") this.happiness=Math.min(100,this.happiness+3);
+    }
+  }
+
+  save() {
+    localStorage.setItem("city-empire-save", JSON.stringify({
+      budget:this.budget,population:this.population,happiness:this.happiness,tourists:this.tourists,
+      speed:this.speed,day:this.day,month:this.month,year:this.year,hour:this.hour,
+      roads:this.roads,houses:this.houses,items:this.items,health:this.health,education:this.education,
+      security:this.security,infrastructure:this.infrastructure,environment:this.environment,incidents:this.incidents,
+      worldInitialized:this.worldInitialized
+    }));
+  }
+
+  snapshot() {
+    return { saveJson:JSON.stringify({
+      budget:this.budget,population:this.population,happiness:this.happiness,tourists:this.tourists,
+      speed:this.speed,day:this.day,month:this.month,year:this.year,hour:this.hour,
+      roads:this.roads,houses:this.houses,items:this.items,health:this.health,education:this.education,
+      security:this.security,infrastructure:this.infrastructure,environment:this.environment,incidents:this.incidents,
+      worldInitialized:this.worldInitialized
+    }), updatedAt:Date.now() };
+  }
+
+  load(raw) {
+    try {
+      const data=JSON.parse(raw);
+      Object.assign(this,data);
+      if (!Array.isArray(this.items)) this.items=[];
+    } catch {
+      localStorage.removeItem("city-empire-save");
+    }
+  }
+
+  exportJson() {
+    const blob=new Blob([JSON.stringify(this, null, 2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob);
+    const anchor=document.createElement("a");
+    anchor.href=url; anchor.download="city-empire-save.json"; anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  importJson(raw) {
+    try {
+      const data=JSON.parse(raw);
+      if (!Array.isArray(data.items) || typeof data.budget !== "number") return false;
+      localStorage.setItem("city-empire-save", JSON.stringify(data));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
