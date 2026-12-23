@@ -42,6 +42,21 @@ export class ConstructionGrid {
     }
   }
 
+  replace(items) {
+    for(const object of this.placedObjects) {
+      this.sceneData.scene.remove(object);
+      object.traverse((child)=>{
+        if(!child.isMesh) return;
+        child.geometry?.dispose();
+        if(Array.isArray(child.material)) child.material.forEach((material)=>material.dispose());
+        else child.material?.dispose();
+      });
+    }
+    this.placedObjects=[];
+    this.occupied.clear();
+    this.restore(items);
+  }
+
   selectItem(itemId) {
     for (const items of Object.values(this.catalog)) {
       const item = items.find((entry) => entry.id === itemId);

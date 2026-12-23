@@ -1,12 +1,13 @@
 const formatMoney = (value) => `₺ ${Math.max(0, Math.round(value)).toLocaleString("tr-TR")}`;
 
 export class GameUI {
-  constructor({catalog,state,auth,onBuild,onCancel,onRotate,onDemolish,onMove,onSpeed}) {
+  constructor({catalog,state,auth,onBuild,onCancel,onRotate,onDemolish,onMove,onSpeed,onUndo}) {
     this.catalog=catalog; this.state=state;
     this.auth=auth;
     this.onBuild=onBuild; this.onCancel=onCancel; this.onRotate=onRotate;
-    this.onDemolish=onDemolish; this.onMove=onMove; this.onSpeed=onSpeed;
+    this.onDemolish=onDemolish; this.onMove=onMove; this.onSpeed=onSpeed; this.onUndo=onUndo;
     this.menu=document.querySelector("#build-menu");
+    this.jobsSignature="";
     this.category="road";
     this.toast=document.querySelector("#toast");
     this.toastTimer=null;
@@ -34,6 +35,27 @@ export class GameUI {
     document.querySelector("#demolish-button").addEventListener("click",()=>this.onDemolish?.());
     document.querySelector("#bottom-demolish").addEventListener("click",()=>this.onDemolish?.());
     document.querySelector("#cancel-button").addEventListener("click",()=>this.onCancel());
+    document.querySelector("#undo-button").addEventListener("click",()=>this.onUndo?.());
+    window.addEventListener("keydown",(event)=>{
+      if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="z") {
+        event.preventDefault();
+        this.onUndo?.();
+      }
+    });
+    document.querySelector("#jobs-list").addEventListener("click",(event)=>{
+      const button=event.target.closest("[data-claim-job]");
+      if(!button||button.disabled) return;
+      if(this.state.claimJob(button.dataset.claimJob)) {
+        this.jobsSignature="";
+        this.updateJobs(this.state);
+        this.notify("Belediye işi tamamlandı; ödül bütçeye eklendi.");
+      }
+    });
+    document.querySelector("#mobile-panel-toggle").addEventListener("click",()=>{
+      const panel=document.querySelector("#left-panel");
+      const isOpen=panel.classList.toggle("open");
+      document.querySelector("#mobile-panel-toggle").textContent=isOpen?"Paneli Kapat":"Belediye İşleri";
+    });
     document.querySelector("#save-button").addEventListener("click",()=>{
       this.state.save();
       if (this.auth?.auth?.currentUser) this.auth.saveUserSave(this.auth.auth.currentUser.uid);
@@ -66,6 +88,7 @@ export class GameUI {
   render() {
     this.renderMenu();
     this.showSelection(this.catalog.road[0]);
+    this.updateJobs(this.state);
   }
 
   renderMenu() {
@@ -148,6 +171,25 @@ export class GameUI {
       }
     }
     this.updateAdvisor(state);
+    this.updateJobs(state);
+    document.querySelector("#undo-button").disabled=state.undoStack.length===0;
+  }
+
+  updateJobs(state) {
+    const jobs=state.getMunicipalJobs();
+    const signature=jobs.map((job)=>`${job.id}:${job.current}:${job.claimed}`).join("|");
+    if(signature===this.jobsSignature) return;
+    this.jobsSignature=signature;
+    document.querySelector("#jobs-list").innerHTML=jobs.map((job)=>{
+      const progress=Math.min(job.target,job.current);
+      const actionLabel=job.claimed?"Ödendi":job.ready?"Ödülü al":"Devam ediyor";
+      return `<article class="job-card">
+        <div class="job-title"><strong>${job.title}</strong><b>${formatMoney(job.reward)}</b></div>
+        <p>${job.description}</p>
+        <div class="job-progress"><span>${progress} / ${job.target}</span><div><i style="width:${Math.min(100,progress/job.target*100)}%"></i></div></div>
+        <button data-claim-job="${job.id}" ${job.ready?"":"disabled"}>${actionLabel}</button>
+      </article>`;
+    }).join("");
   }
 
   updateAdvisor(state) {

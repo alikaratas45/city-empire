@@ -29,7 +29,17 @@ ui = new GameUI({
   onRotate: () => construction.rotate(),
   onDemolish: () => construction.beginDemolish(),
   onMove: () => construction.beginMove(),
-  onSpeed: (speed) => gameState.setSpeed(speed)
+  onSpeed: (speed) => gameState.setSpeed(speed),
+  onUndo: () => {
+    const action=gameState.undoLastAction();
+    if (!action) {
+      ui.notify("Geri alınacak eylem yok.");
+      return;
+    }
+    construction.replace(gameState.items);
+    ui.render();
+    ui.notify("Son eylem geri alındı.");
+  }
 });
 
 ui.render();

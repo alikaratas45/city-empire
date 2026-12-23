@@ -5,7 +5,7 @@ function sameBuilding(left,right) {
 export class GameState {
   constructor() {
     const saved = localStorage.getItem("city-empire-save");
-    this.budget = 250000;
+    this.budget = 1000000;
     this.population = 0;
     this.happiness = 82;
     this.tourists = 0;
@@ -25,6 +25,9 @@ export class GameState {
     this.environment = 85;
     this.incidents = [];
     this.worldInitialized = false;
+    this.startingBudgetInitialized = true;
+    this.undoStack = [];
+    this.claimedJobs = [];
     if (saved) this.load(saved);
   }
 
@@ -59,17 +62,15 @@ export class GameState {
 
   placeItem(item) {
     if (this.budget < item.cost) return false;
-    this.budget -= item.cost;
     const placed={...item};
-    if (item.category === "road") this.roads++;
     if (item.category === "housing") {
-      this.houses++;
       const newResidents=Math.min(item.residentCapacity||0,item.initialResidents||0);
       placed.residents=newResidents;
-      this.population+=newResidents;
     }
+    this.recordUndo({type:"build",item:{...placed}});
+    this.budget -= item.cost;
     this.items.push(placed);
-    if (item.category === "tourism") this.tourists += item.id === "hotel" ? 40 : 12;
+    this.adjustBuildingTotals(placed,1);
     this.save();
     return true;
   }
@@ -79,14 +80,11 @@ export class GameState {
       entry.category === item.category && entry.id === item.id && entry.x === item.x && entry.z === item.z
     );
     if (index === -1) return;
-    const [removed] = this.items.splice(index,1);
+    const removed=this.items[index];
+    this.recordUndo({type:"demolish",item:{...removed}});
+    this.items.splice(index,1);
     this.budget += Math.round(removed.cost * 0.25);
-    if (removed.category === "road") this.roads = Math.max(0, this.roads - 1);
-    if (removed.category === "housing") {
-      this.houses = Math.max(0, this.houses - 1);
-      this.population = Math.max(0, this.population - (removed.residents ?? removed.initialResidents ?? 0));
-    }
-    if (removed.category === "tourism") this.tourists = Math.max(0, this.tourists - (removed.id === "hotel" ? 40 : 12));
+    this.adjustBuildingTotals(removed,-1);
     this.save();
   }
 
@@ -95,7 +93,76 @@ export class GameState {
       entry.category===oldItem.category && entry.id===oldItem.id && entry.x===oldItem.x && entry.z===oldItem.z
     );
     if (index===-1) return false;
+    this.recordUndo({type:"move",from:{...this.items[index]},to:{...newItem}});
     this.items[index]={...this.items[index],x:newItem.x,z:newItem.z,rotation:newItem.rotation};
+    this.save();
+    return true;
+  }
+
+  adjustBuildingTotals(item,direction) {
+    if(item.category==="road") this.roads=Math.max(0,this.roads+direction);
+    if(item.category==="housing") {
+      this.houses=Math.max(0,this.houses+direction);
+      this.population=Math.max(0,this.population+direction*(item.residents??item.initialResidents??0));
+    }
+    if(item.category==="tourism") this.tourists=Math.max(0,this.tourists+direction*(item.id==="hotel"?40:12));
+  }
+
+  recordUndo(action) {
+    this.undoStack.push(action);
+    if(this.undoStack.length>10) this.undoStack.shift();
+  }
+
+  undoLastAction() {
+    const action=this.undoStack[this.undoStack.length-1];
+    if(!action) return null;
+    if(action.type==="build") {
+      const index=this.items.findIndex((entry)=>sameBuilding(entry,action.item));
+      if(index===-1) return null;
+      const [item]=this.items.splice(index,1);
+      this.budget+=item.cost;
+      this.adjustBuildingTotals(item,-1);
+    } else if(action.type==="demolish") {
+      this.items.push({...action.item});
+      this.budget-=Math.round(action.item.cost*.25);
+      this.adjustBuildingTotals(action.item,1);
+    } else if(action.type==="move") {
+      const index=this.items.findIndex((entry)=>sameBuilding(entry,action.to));
+      if(index===-1) return null;
+      this.items[index]={...this.items[index],x:action.from.x,z:action.from.z,rotation:action.from.rotation};
+    } else if(action.type==="job") {
+      this.claimedJobs=this.claimedJobs.filter((id)=>id!==action.jobId);
+      this.budget-=action.reward;
+    } else {
+      return null;
+    }
+    this.undoStack.pop();
+    this.save();
+    return action;
+  }
+
+  getMunicipalJobs() {
+    const count=(predicate)=>this.items.filter(predicate).length;
+    const definitions=[
+      {id:"road-network",title:"Mahalle yollarını tamamla",description:"Toplam 12 yol parçası inşa et.",target:12,current:count((item)=>item.category==="road"),reward:30000},
+      {id:"housing-block",title:"Yeni konut bölgesi kur",description:"Toplam 8 konut binasına ulaş.",target:8,current:count((item)=>item.category==="housing"),reward:45000},
+      {id:"local-business",title:"Yerel ekonomiyi canlandır",description:"Bir ticaret binası inşa et.",target:1,current:count((item)=>item.category==="commerce"),reward:35000},
+      {id:"public-service",title:"Kamu hizmeti aç",description:"Bir eğitim veya kamu binası inşa et.",target:1,current:count((item)=>item.category==="public"||item.category==="education"),reward:40000},
+      {id:"tourism-project",title:"Turizm yatırımı yap",description:"Bir turizm tesisi inşa et.",target:1,current:count((item)=>item.category==="tourism"),reward:30000}
+    ];
+    return definitions.map((job)=>({
+      ...job,
+      claimed:this.claimedJobs.includes(job.id),
+      ready:job.current>=job.target&&!this.claimedJobs.includes(job.id)
+    }));
+  }
+
+  claimJob(jobId) {
+    const job=this.getMunicipalJobs().find((entry)=>entry.id===jobId);
+    if(!job||!job.ready) return false;
+    this.recordUndo({type:"job",jobId,reward:job.reward});
+    this.claimedJobs.push(jobId);
+    this.budget+=job.reward;
     this.save();
     return true;
   }
@@ -212,7 +279,8 @@ export class GameState {
       speed:this.speed,day:this.day,month:this.month,year:this.year,hour:this.hour,
       roads:this.roads,houses:this.houses,items:this.items,health:this.health,education:this.education,
       security:this.security,infrastructure:this.infrastructure,environment:this.environment,incidents:this.incidents,
-      worldInitialized:this.worldInitialized
+      worldInitialized:this.worldInitialized,startingBudgetInitialized:this.startingBudgetInitialized,
+      undoStack:this.undoStack,claimedJobs:this.claimedJobs
     }));
   }
 
@@ -222,7 +290,8 @@ export class GameState {
       speed:this.speed,day:this.day,month:this.month,year:this.year,hour:this.hour,
       roads:this.roads,houses:this.houses,items:this.items,health:this.health,education:this.education,
       security:this.security,infrastructure:this.infrastructure,environment:this.environment,incidents:this.incidents,
-      worldInitialized:this.worldInitialized
+      worldInitialized:this.worldInitialized,startingBudgetInitialized:this.startingBudgetInitialized,
+      undoStack:this.undoStack,claimedJobs:this.claimedJobs
     }), updatedAt:Date.now() };
   }
 
@@ -231,6 +300,12 @@ export class GameState {
       const data=JSON.parse(raw);
       Object.assign(this,data);
       if (!Array.isArray(this.items)) this.items=[];
+      if (!Array.isArray(this.undoStack)) this.undoStack=[];
+      if (!Array.isArray(this.claimedJobs)) this.claimedJobs=[];
+      if (!data.startingBudgetInitialized) {
+        this.budget=Math.max(1000000,Number(this.budget)||0);
+        this.startingBudgetInitialized=true;
+      }
     } catch {
       localStorage.removeItem("city-empire-save");
     }
