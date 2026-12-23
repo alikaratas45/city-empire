@@ -57,6 +57,13 @@ export class ConstructionGrid {
     this.restore(items);
   }
 
+  startNewCity(items) {
+    this.replace(items);
+    this.movingItem=null;
+    this.rotation=0;
+    this.selectItem("asphalt");
+  }
+
   selectItem(itemId) {
     for (const items of Object.values(this.catalog)) {
       const item = items.find((entry) => entry.id === itemId);

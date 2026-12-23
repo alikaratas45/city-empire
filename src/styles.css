@@ -61,6 +61,7 @@ body { margin: 0; overflow: hidden; }
 .job-card button { width:100%; height:27px; margin-top:6px; border:0; border-radius:5px; background:#d9ef60; color:#1b261d; font-size:9px; font-weight:800; cursor:pointer; }
 .job-card button:disabled { background:rgba(255,255,255,.06); color:#78847c; cursor:default; }
 .mobile-panel-toggle { display:none; }
+.mobile-restart-button { display:none; }
 .right-panel { right:14px; width:220px; padding:12px; }
 .right-panel.open { display:block; }
 .panel-heading { display:flex; justify-content:space-between; align-items:end; }
@@ -101,6 +102,7 @@ kbd { float:right; background:rgba(0,0,0,.16); padding:2px 6px; border-radius:4p
   .speed-controls button:nth-of-type(n+5),.auth-button { display:none; }
   .left-panel,.right-panel { display:none; }
   .left-panel.open { display:block;left:8px;top:124px;bottom:160px;width:min(290px,calc(100vw - 16px));max-height:none;overflow:auto;z-index:15; }
+  .mobile-restart-button { display:block;width:100%;height:34px;margin-bottom:10px;border:1px solid rgba(231,112,96,.28);border-radius:7px;background:rgba(231,112,96,.08);color:#f0a095;font-size:9px;font-weight:800; }
   .right-panel.open { display:block;left:8px;right:8px;top:86px;bottom:auto;width:auto;max-height:38vh;overflow:auto;z-index:15; }
   .mobile-panel-toggle { display:block;position:fixed;z-index:16;left:8px;top:88px;height:30px;padding:0 10px;border:1px solid rgba(217,239,96,.25);border-radius:7px;background:rgba(17,27,22,.94);color:#d9ef60;font-size:9px;font-weight:800; }
   .bottom-bar { left:8px;right:124px;bottom:8px;transform:none;width:auto;max-width:none;height:66px;overflow-x:auto;justify-content:flex-start;touch-action:pan-x;scrollbar-width:none; }

@@ -1,11 +1,12 @@
 const formatMoney = (value) => `₺ ${Math.max(0, Math.round(value)).toLocaleString("tr-TR")}`;
 
 export class GameUI {
-  constructor({catalog,state,auth,onBuild,onCancel,onRotate,onDemolish,onMove,onSpeed,onUndo}) {
+  constructor({catalog,state,auth,onBuild,onCancel,onRotate,onDemolish,onMove,onSpeed,onUndo,onRestart}) {
     this.catalog=catalog; this.state=state;
     this.auth=auth;
     this.onBuild=onBuild; this.onCancel=onCancel; this.onRotate=onRotate;
-    this.onDemolish=onDemolish; this.onMove=onMove; this.onSpeed=onSpeed; this.onUndo=onUndo;
+    this.onDemolish=onDemolish; this.onMove=onMove; this.onSpeed=onSpeed;
+    this.onUndo=onUndo; this.onRestart=onRestart;
     this.menu=document.querySelector("#build-menu");
     this.jobsSignature="";
     this.category="road";
@@ -36,6 +37,14 @@ export class GameUI {
     document.querySelector("#bottom-demolish").addEventListener("click",()=>this.onDemolish?.());
     document.querySelector("#cancel-button").addEventListener("click",()=>this.onCancel());
     document.querySelector("#undo-button").addEventListener("click",()=>this.onUndo?.());
+    const restart=()=>{
+      const message=this.auth?.auth?.currentUser
+        ? "Şehir sıfırlanacak. Bu hesaba bağlı bulut kaydı da yeni şehirle değiştirilecek. Devam edilsin mi?"
+        : "Bu tarayıcıdaki şehir kaydı silinip ₺ 1.000.000 bütçeli yeni şehir başlatılacak. Devam edilsin mi?";
+      if(window.confirm(message)) this.onRestart?.();
+    };
+    document.querySelector("#restart-button").addEventListener("click",restart);
+    document.querySelector("#mobile-restart-button").addEventListener("click",restart);
     window.addEventListener("keydown",(event)=>{
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="z") {
         event.preventDefault();
@@ -89,6 +98,20 @@ export class GameUI {
     this.renderMenu();
     this.showSelection(this.catalog.road[0]);
     this.updateJobs(this.state);
+    document.querySelectorAll(".speed-controls button").forEach((button)=>{
+      button.classList.toggle("active",Number(button.dataset.speed)===this.state.speed);
+    });
+  }
+
+  reset() {
+    this.category="road";
+    document.querySelector("#left-panel").classList.remove("open");
+    document.querySelector("#mobile-panel-toggle").textContent="Belediye İşleri";
+    document.querySelectorAll(".build-category").forEach((button)=>{
+      button.classList.toggle("active",button.dataset.category==="road");
+    });
+    this.jobsSignature="";
+    this.render();
   }
 
   renderMenu() {

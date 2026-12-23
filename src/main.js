@@ -39,6 +39,22 @@ ui = new GameUI({
     construction.replace(gameState.items);
     ui.render();
     ui.notify("Son eylem geri alındı.");
+  },
+  onRestart: async () => {
+    const user=auth.auth?.currentUser;
+    gameState.reset(catalog);
+    construction.startNewCity(gameState.items);
+    cameraController.reset();
+    ui.reset();
+    ui.notify("Yeni şehir başladı. Başlangıç bütçeniz ₺ 1.000.000.");
+    if(user) {
+      try {
+        await auth.saveUserSave(user.uid);
+      } catch(error) {
+        console.error("Bulut kaydı yeni şehre güncellenemedi.",error);
+        ui.notify("Şehir bu cihazda sıfırlandı ancak bulut kaydı güncellenemedi.");
+      }
+    }
   }
 });
 

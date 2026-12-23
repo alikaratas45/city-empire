@@ -60,6 +60,33 @@ export class GameState {
 
   setSpeed(speed) { this.speed = speed; }
 
+  reset(catalog) {
+    this.budget=1000000;
+    this.population=0;
+    this.happiness=82;
+    this.tourists=0;
+    this.speed=1;
+    this.day=23;
+    this.month=4;
+    this.year=2026;
+    this.hour=8.5;
+    this.roads=0;
+    this.houses=0;
+    this.items=[];
+    this.accumulator=0;
+    this.health=75;
+    this.education=60;
+    this.security=70;
+    this.infrastructure=55;
+    this.environment=85;
+    this.incidents=[];
+    this.undoStack=[];
+    this.claimedJobs=[];
+    this.worldInitialized=false;
+    this.startingBudgetInitialized=true;
+    this.ensureStarterTown(catalog);
+  }
+
   placeItem(item) {
     if (this.budget < item.cost) return false;
     const placed={...item};

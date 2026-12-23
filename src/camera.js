@@ -91,4 +91,11 @@ export class FreeCamera {
     );
     this.camera.lookAt(this.target.x, this.target.y, this.target.z);
   }
+
+  reset() {
+    this.target={x:0,y:0,z:0};
+    this.distance=40;
+    this.yaw=Math.PI/4;
+    this.pitch=.78;
+  }
 }
