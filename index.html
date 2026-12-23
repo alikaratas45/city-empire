@@ -36,7 +36,27 @@
         <button id="auth-button" class="auth-button" title="Google ile giriş">Google ile giriş</button>
       </header>
 
+      <section id="start-choice" class="start-choice" role="dialog" aria-modal="true" aria-labelledby="start-choice-title" hidden>
+        <div class="start-choice-card">
+          <p class="start-choice-kicker">CITY EMPIRE · YENİ ŞEHİR</p>
+          <h1 id="start-choice-title">Belediye başkanlığına hoş geldin</h1>
+          <p id="start-choice-copy">Kurulu bir şehrin yönetimini devralabilir ya da boş arazide kendi şehrini kurabilirsin.</p>
+          <div class="start-choice-options">
+            <button type="button" data-start-mode="established">
+              <strong>Kurulu şehirle başla</strong>
+              <small>Binlerce nüfuslu metropol; kamu, eğitim, sağlık ve altyapı hazır.</small>
+            </button>
+            <button type="button" data-start-mode="empty">
+              <strong>Sıfırdan şehir kur</strong>
+              <small>Boş arazi ve ₺ 1.000.000 başlangıç bütçesi.</small>
+            </button>
+          </div>
+          <button type="button" id="start-choice-cancel" class="start-choice-cancel" hidden>Vazgeç</button>
+        </div>
+      </section>
+
       <button id="mobile-panel-toggle" class="mobile-panel-toggle">Belediye İşleri</button>
+      <button id="mobile-restart-floating" class="mobile-restart-floating" title="Şehri sıfırla ve yeniden başla">Sıfırla</button>
       <aside class="left-panel panel" id="left-panel">
         <button id="mobile-restart-button" class="mobile-restart-button">Şehri Sıfırla · Yeni Başla</button>
         <section>
@@ -82,6 +102,37 @@
         <button id="cancel-button" class="ghost-button">İnşaatı İptal Et</button>
       </aside>
 
+      <aside class="entity-panel panel" id="entity-panel" hidden>
+        <div class="panel-heading"><span id="entity-type">VATANDAŞ</span><strong id="entity-name">-</strong></div>
+        <dl>
+          <div id="entity-age-row"><dt>Yaş</dt><dd id="entity-age">-</dd></div>
+          <div><dt id="entity-job-label">Meslek</dt><dd id="entity-job">-</dd></div>
+          <div><dt id="entity-work-label">İş yeri</dt><dd id="entity-workplace">-</dd></div>
+          <div><dt>Aylık gelir</dt><dd id="entity-salary">-</dd></div>
+          <div id="entity-balance-row"><dt>Kişisel birikim</dt><dd id="entity-balance">-</dd></div>
+        </dl>
+        <button id="entity-action" class="primary-button">Bu kişi ol</button>
+        <button id="entity-close" class="ghost-button">Kapat</button>
+      </aside>
+
+      <div class="first-person-hud" id="first-person-hud" hidden>
+        <strong id="first-person-label">Birinci şahıs görünümü</strong>
+        <span>WASD: hareket · Fare sağ tuşu: bakış</span>
+        <button id="exit-first-person">Şehir görünümüne dön</button>
+      </div>
+
+      <div class="fp-touch-controls" id="fp-touch-controls" aria-label="Birinci şahıs hareket kontrolleri">
+        <button data-control-key="w" aria-label="İleri">▲</button>
+        <button data-control-key="a" aria-label="Sola">◀</button>
+        <button data-control-key="s" aria-label="Geri">▼</button>
+        <button data-control-key="d" aria-label="Sağa">▶</button>
+      </div>
+
+      <div class="zoom-controls" aria-label="Kamera yakınlaştırma">
+        <button id="zoom-in" aria-label="Yakınlaştır" title="Yakınlaştır">+</button>
+        <button id="zoom-out" aria-label="Uzaklaştır" title="Uzaklaştır">−</button>
+      </div>
+
       <nav class="bottom-bar">
         <button class="build-category active" data-category="road"><span class="cat-icon">═</span><strong>Yol</strong></button>
         <button class="build-category" data-category="housing"><span class="cat-icon">⌂</span><strong>Konut</strong></button>
@@ -89,6 +140,7 @@
         <button class="build-category" data-category="industry"><span class="cat-icon">▥</span><strong>Sanayi</strong></button>
         <button class="build-category" data-category="public"><span class="cat-icon">♟</span><strong>Kamu</strong></button>
         <button class="build-category" data-category="tourism"><span class="cat-icon">◇</span><strong>Turizm</strong></button>
+        <button class="build-category" data-category="recreation"><span class="cat-icon">⚽</span><strong>Sosyal Alan</strong></button>
         <button class="build-category" data-category="transport"><span class="cat-icon">▰</span><strong>Ulaşım</strong></button>
         <button class="build-category" data-category="infrastructure"><span class="cat-icon">⌁</span><strong>Alt Yapı</strong></button>
         <button class="build-category" data-category="utilities"><span class="cat-icon">ϟ</span><strong>Altyapı İd.</strong></button>

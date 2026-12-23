@@ -1,10 +1,12 @@
 export class CityAuth {
-  constructor(state, notify) {
+  constructor(state, notify, onLoad=()=>{}) {
     this.state=state;
     this.notify=notify;
+    this.onLoad=onLoad;
     this.app=null;
     this.auth=null;
     this.db=null;
+    this.cloudSaveLoaded=false;
   }
 
   async initialize() {
@@ -26,10 +28,23 @@ export class CityAuth {
       this.doc=doc;
       this.getDoc=getDoc;
       this.setDoc=setDoc;
+      let resolveAuthState;
+      const authStateReady=new Promise((resolve)=>{resolveAuthState=resolve;});
+      let firstAuthState=true;
       onAuthStateChanged(this.auth, async (user)=>{
-        if (!user) return;
-        await this.loadUserSave(user.uid);
+        try {
+          this.cloudSaveLoaded=user?await this.loadUserSave(user.uid):false;
+        } catch(error) {
+          console.error("Bulut kaydı yüklenemedi.",error);
+          this.notify("Bulut kaydı yüklenemedi; bu cihazdaki kayıt korunuyor.");
+        } finally {
+          if(firstAuthState) {
+            firstAuthState=false;
+            resolveAuthState();
+          }
+        }
       });
+      await authStateReady;
       return true;
     } catch (error) {
       this.notify("Firebase yapılandırması açılamadı.");
@@ -67,7 +82,12 @@ export class CityAuth {
     const snap=await this.getDoc(this.doc(this.db,"cityEmpireSaves",uid));
     if (snap.exists()) {
       this.state.load(snap.data().saveJson || JSON.stringify(snap.data()));
+      this.cloudSaveLoaded=true;
+      this.onLoad();
       this.notify("Buluttan şehir kaydı yüklendi.");
+      return true;
     }
+    this.cloudSaveLoaded=false;
+    return false;
   }
 }

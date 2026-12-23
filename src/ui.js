@@ -1,12 +1,21 @@
 const formatMoney = (value) => `₺ ${Math.max(0, Math.round(value)).toLocaleString("tr-TR")}`;
 
 export class GameUI {
-  constructor({catalog,state,auth,onBuild,onCancel,onRotate,onDemolish,onMove,onSpeed,onUndo,onRestart}) {
+  constructor({catalog,state,auth,onBuild,onCancel,onRotate,onDemolish,onMove,onSpeed,onUndo,onRestart,onZoom,onControlPerson,onBoardVehicle,onExitFirstPerson,onControlKey}) {
     this.catalog=catalog; this.state=state;
     this.auth=auth;
     this.onBuild=onBuild; this.onCancel=onCancel; this.onRotate=onRotate;
     this.onDemolish=onDemolish; this.onMove=onMove; this.onSpeed=onSpeed;
     this.onUndo=onUndo; this.onRestart=onRestart;
+    this.onZoom=onZoom;
+    this.onControlPerson=onControlPerson;
+    this.onBoardVehicle=onBoardVehicle;
+    this.onExitFirstPerson=onExitFirstPerson;
+    this.onControlKey=onControlKey;
+    this.startChoice=document.querySelector("#start-choice");
+    this.startChoiceInitial=false;
+    this.startChoicePreviousSpeed=1;
+    this.selectedEntity=null;
     this.menu=document.querySelector("#build-menu");
     this.jobsSignature="";
     this.category="road";
@@ -36,15 +45,46 @@ export class GameUI {
     document.querySelector("#demolish-button").addEventListener("click",()=>this.onDemolish?.());
     document.querySelector("#bottom-demolish").addEventListener("click",()=>this.onDemolish?.());
     document.querySelector("#cancel-button").addEventListener("click",()=>this.onCancel());
+    document.querySelector("#zoom-in").addEventListener("click",()=>this.onZoom?.(-3));
+    document.querySelector("#zoom-out").addEventListener("click",()=>this.onZoom?.(3));
+    document.querySelector("#entity-close").addEventListener("click",()=>this.closeEntityPanel());
+    document.querySelector("#entity-action").addEventListener("click",()=>{
+      if(this.selectedEntity?.kind==="citizen") this.onControlPerson?.(this.selectedEntity.root);
+      if(this.selectedEntity?.kind==="vehicle") this.onBoardVehicle?.(this.selectedEntity.root);
+      this.closeEntityPanel();
+    });
+    document.querySelector("#exit-first-person").addEventListener("click",()=>this.onExitFirstPerson?.());
+    document.querySelectorAll("[data-control-key]").forEach((button)=>{
+      const key=button.dataset.controlKey;
+      button.addEventListener("pointerdown",(event)=>{
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        this.onControlKey?.(key,true);
+      });
+      for(const eventName of ["pointerup","pointercancel","lostpointercapture"]) {
+        button.addEventListener(eventName,()=>this.onControlKey?.(key,false));
+      }
+    });
     document.querySelector("#undo-button").addEventListener("click",()=>this.onUndo?.());
-    const restart=()=>{
-      const message=this.auth?.auth?.currentUser
-        ? "Şehir sıfırlanacak. Bu hesaba bağlı bulut kaydı da yeni şehirle değiştirilecek. Devam edilsin mi?"
-        : "Bu tarayıcıdaki şehir kaydı silinip ₺ 1.000.000 bütçeli yeni şehir başlatılacak. Devam edilsin mi?";
-      if(window.confirm(message)) this.onRestart?.();
-    };
+    document.querySelectorAll("[data-start-mode]").forEach((button)=>{
+      button.addEventListener("click",()=>{
+        const mode=button.dataset.startMode;
+        this.startChoice.hidden=true;
+        localStorage.removeItem("city-empire-start-pending");
+        this.onRestart?.(mode);
+      });
+    });
+    document.querySelector("#start-choice-cancel").addEventListener("click",()=>{
+      this.startChoice.hidden=true;
+      this.onSpeed(this.startChoicePreviousSpeed);
+      document.querySelectorAll(".speed-controls button").forEach((button)=>{
+        button.classList.toggle("active",Number(button.dataset.speed)===this.state.speed);
+      });
+    });
+    const restart=()=>this.showStartChoice(false);
     document.querySelector("#restart-button").addEventListener("click",restart);
     document.querySelector("#mobile-restart-button").addEventListener("click",restart);
+    document.querySelector("#mobile-restart-floating").addEventListener("click",restart);
     window.addEventListener("keydown",(event)=>{
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="z") {
         event.preventDefault();
@@ -94,6 +134,23 @@ export class GameUI {
     });
   }
 
+  showStartChoice(initial=true) {
+    this.startChoiceInitial=initial;
+    this.startChoicePreviousSpeed=this.state.speed;
+    this.onSpeed(0);
+    document.querySelectorAll(".speed-controls button").forEach((button)=>{
+      button.classList.toggle("active",Number(button.dataset.speed)===0);
+    });
+    document.querySelector("#start-choice-title").textContent=initial
+      ?"Belediye başkanlığına hoş geldin"
+      :"Nasıl bir şehir kurmak istersin?";
+    document.querySelector("#start-choice-copy").textContent=initial
+      ?"Kurulu bir şehrin yönetimini devralabilir ya da boş arazide kendi şehrini kurabilirsin."
+      :"Seçimin mevcut şehir kaydının yerine geçecek. Giriş yaptıysan bulut kaydın da seçiminle güncellenecek.";
+    document.querySelector("#start-choice-cancel").hidden=initial;
+    this.startChoice.hidden=false;
+  }
+
   render() {
     this.renderMenu();
     this.showSelection(this.catalog.road[0]);
@@ -130,6 +187,7 @@ export class GameUI {
   }
 
   showSelection(item,info=null,isPlaced=false) {
+    this.closeEntityPanel();
     const panel=document.querySelector("#right-panel");
     const setRow=(rowId,valueId,value,visible)=>{
       const row=document.querySelector(`#${rowId}`);
@@ -149,6 +207,68 @@ export class GameUI {
     panel.classList.toggle("open",isPlaced);
   }
 
+  showCitizen(root,profile) {
+    this.selectedEntity={kind:"citizen",root,profile};
+    this.entityDateKey="";
+    document.querySelector("#right-panel").classList.remove("open");
+    const panel=document.querySelector("#entity-panel");
+    panel.hidden=false;
+    document.querySelector("#entity-type").textContent="VATANDAŞ";
+    document.querySelector("#entity-name").textContent=profile.name;
+    document.querySelector("#entity-age-row").hidden=false;
+    document.querySelector("#entity-age").textContent=`${profile.age} yaş`;
+    document.querySelector("#entity-job-label").textContent="Meslek";
+    document.querySelector("#entity-job").textContent=profile.job;
+    document.querySelector("#entity-work-label").textContent="İş yeri";
+    document.querySelector("#entity-workplace").textContent=profile.workplace;
+    document.querySelector("#entity-salary").textContent=profile.salary?`${formatMoney(profile.salary)} / ay`:"Düzenli geliri yok";
+    document.querySelector("#entity-balance-row").hidden=false;
+    document.querySelector("#entity-balance").textContent=formatMoney(profile.balance);
+    document.querySelector("#entity-action").textContent="Bu kişi ol";
+  }
+
+  showVehicle(root,vehicle) {
+    this.selectedEntity={kind:"vehicle",root,vehicle};
+    document.querySelector("#right-panel").classList.remove("open");
+    const panel=document.querySelector("#entity-panel");
+    panel.hidden=false;
+    document.querySelector("#entity-type").textContent="ARAÇ";
+    document.querySelector("#entity-name").textContent=vehicle.label;
+    document.querySelector("#entity-age-row").hidden=true;
+    document.querySelector("#entity-job-label").textContent="Sahibi";
+    document.querySelector("#entity-job").textContent=vehicle.owner;
+    document.querySelector("#entity-work-label").textContent="Meslek";
+    document.querySelector("#entity-workplace").textContent=vehicle.occupation;
+    document.querySelector("#entity-salary").textContent=vehicle.monthlyIncome?`${formatMoney(vehicle.monthlyIncome)} / ay`:"Gelir bilgisi yok";
+    document.querySelector("#entity-balance-row").hidden=true;
+    document.querySelector("#entity-action").textContent="Araca bin";
+  }
+
+  showFirstPerson(label) {
+    document.querySelector("#entity-panel").hidden=true;
+    document.querySelector("#right-panel").classList.remove("open");
+    document.querySelector("#first-person-label").textContent=label;
+    document.querySelector("#first-person-hud").hidden=false;
+    document.querySelector("#fp-touch-controls").classList.add("active");
+  }
+
+  exitFirstPerson() {
+    document.querySelector("#first-person-hud").hidden=true;
+    document.querySelector("#fp-touch-controls").classList.remove("active");
+    this.selectedEntity=null;
+  }
+
+  closeEntityPanel() {
+    const panel=document.querySelector("#entity-panel");
+    if(panel) panel.hidden=true;
+    this.selectedEntity=null;
+  }
+
+  clearSelection() {
+    this.closeEntityPanel();
+    document.querySelector("#right-panel").classList.remove("open");
+  }
+
   notify(message) {
     const box=document.querySelector("#notifications");
     const entry=document.createElement("div");
@@ -163,6 +283,14 @@ export class GameUI {
   }
 
   tick(state,visibleCitizens=0) {
+    const dateKey=`${state.day}/${state.month}/${state.year}`;
+    if(this.selectedEntity?.kind==="citizen"&&this.entityDateKey!==dateKey) {
+      this.entityDateKey=dateKey;
+      const profile=state.getCitizenProfile(this.selectedEntity.profile.id);
+      this.selectedEntity.profile=profile;
+      document.querySelector("#entity-salary").textContent=profile.salary?`${formatMoney(profile.salary)} / ay`:"Düzenli geliri yok";
+      document.querySelector("#entity-balance").textContent=formatMoney(profile.balance);
+    }
     document.querySelector("#budget").textContent=formatMoney(state.budget);
     document.querySelector("#population").textContent=state.population.toLocaleString("tr-TR");
     const visibleElement=document.querySelector("#visible-citizens");

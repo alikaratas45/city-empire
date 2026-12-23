@@ -28,22 +28,73 @@ export class GameState {
     this.startingBudgetInitialized = true;
     this.undoStack = [];
     this.claimedJobs = [];
+    this.citizenAccounts={};
     if (saved) this.load(saved);
   }
 
   ensureStarterTown(catalog) {
+    let createdStarterTown=false;
     if (!this.worldInitialized) {
       if (this.items.length===0) {
-        const homes=catalog.housing.find((item)=>item.id==="house");
-        const road=catalog.road.find((item)=>item.id==="asphalt");
-        for (const [x,z] of [[-4,-3],[-1,-3],[2,-3],[-4,3],[-1,3],[2,3]]) {
-          this.items.push({...homes,x,z,rotation:0,residents:8});
+        createdStarterTown=true;
+        const add=(category,id,x,z,extra={})=>{
+          const definition=catalog[category]?.find((item)=>item.id===id);
+          if(!definition) throw new Error(`Başlangıç şehri yapısı bulunamadı: ${id}`);
+          this.items.push({...definition,x,z,rotation:0,...extra});
+        };
+        const streetRows=[-45,-36,-27,-18,-9,0,9,18,27,36,45];
+        for(const z of streetRows) {
+          for(let x=-33;x<=33;x+=3) add("road","wide-road",x,z);
         }
-        for (let x=-5;x<=4;x++) this.items.push({...road,x,z:0,rotation:0});
-        this.population=48;
-        this.houses=6;
-        this.roads=10;
-        this.tourists=0;
+        for(const x of [-35,35]) {
+          for(let z=-44;z<=43;z+=3) add("road","wide-road",x,z,{rotation:Math.PI/2});
+        }
+        const services=[
+          ["commerce","market"],["commerce","market"],
+          ["commerce","restaurant"],["commerce","restaurant"],["commerce","mall"],
+          ["industry","factory"],["industry","factory"],["industry","warehouse"],
+          ["public","school"],["public","school"],
+          ["public","hospital"],["public","hospital"],
+          ["public","police"],["public","police"],
+          ["public","fire"],["public","fire"],
+          ["education","kindergarten"],["education","primary"],
+          ["education","highschool"],["education","university"],
+          ["tourism","hotel"],["tourism","hotel"],
+          ["tourism","museum"],["tourism","museum"],
+          ["tourism","park"],["tourism","park"],
+          ["recreation","playground"],["recreation","pool"],["recreation","sportsfield"],
+          ["transport","bus"],["transport","train"],
+          ["utilities","watertower"],["utilities","waterplant"],
+          ["utilities","powerplant"],["utilities","solar"],
+          ["infrastructure","watermain"],["infrastructure","sewer"],
+          ["infrastructure","roadbridge"],["infrastructure","metro"]
+        ];
+        const cityRows=[-41,-32,-23,-14,-5,4,13,22,32,41];
+        const cityColumns=[-30,-24,-18,-12,-6,0,6,12,18,24,30];
+        const plots=cityRows.flatMap((z)=>cityColumns.map((x)=>({x,z})));
+        const servicePlots=new Map();
+        services.forEach((service,index)=>{
+          const plotIndex=Math.floor((index+.5)*plots.length/services.length);
+          servicePlots.set(plotIndex,service);
+        });
+        let residentialIndex=0;
+        for(let index=0;index<plots.length;index++) {
+          const {x,z}=plots[index];
+          const service=servicePlots.get(index);
+          if(service) {
+            add(service[0],service[1],x,z);
+            continue;
+          }
+          const kind=residentialIndex%7;
+          const id=kind===5?"house":kind===6?"villa":"apartment";
+          const definition=catalog.housing.find((item)=>item.id===id);
+          add("housing",id,x,z,{residents:definition.residentCapacity});
+          residentialIndex++;
+        }
+        this.population=this.items.reduce((sum,item)=>sum+(item.category==="housing"?(item.residents||0):0),0);
+        this.houses=this.items.filter((item)=>item.category==="housing").length;
+        this.roads=this.items.filter((item)=>item.category==="road").length;
+        this.tourists=this.items.filter((item)=>item.category==="tourism").reduce((sum,item)=>sum+(item.id==="hotel"?40:12),0);
       }
       this.worldInitialized=true;
     }
@@ -55,12 +106,13 @@ export class GameState {
       }
     }
     this.migrateResidents();
+    if(createdStarterTown) this.recalculateServices();
     this.save();
   }
 
   setSpeed(speed) { this.speed = speed; }
 
-  reset(catalog) {
+  reset(catalog,mode="established") {
     this.budget=1000000;
     this.population=0;
     this.happiness=82;
@@ -82,8 +134,14 @@ export class GameState {
     this.incidents=[];
     this.undoStack=[];
     this.claimedJobs=[];
-    this.worldInitialized=false;
+    this.citizenAccounts={};
+    this.worldInitialized=mode==="empty";
     this.startingBudgetInitialized=true;
+    if(mode==="empty") {
+      this.save();
+      return;
+    }
+    this.worldInitialized=false;
     this.ensureStarterTown(catalog);
   }
 
@@ -239,6 +297,50 @@ export class GameState {
     };
   }
 
+  getCitizenProfile(index) {
+    const firstNames=["Ayşe","Mehmet","Zeynep","Ali","Elif","Can","Defne","Emir","Ece","Mert","Duru","Kerem","Ada","Eren","Selin","Arda","İpek","Deniz","Yağmur","Eylül"];
+    const surnames=["Yılmaz","Kaya","Demir","Şahin","Çelik","Yıldız","Aydın","Öztürk","Arslan","Doğan","Kılıç","Aslan"];
+    const roles={
+      market:["Market çalışanı",28000,false],
+      restaurant:["Aşçı / servis görevlisi",32000,false],
+      mall:["Mağaza çalışanı",34000,false],
+      factory:["Üretim operatörü",46000,true],
+      warehouse:["Lojistik çalışanı",37000,true],
+      school:["Öğretmen",49000,false],
+      hospital:["Sağlık çalışanı",61000,true],
+      police:["Polis memuru",56000,true],
+      fire:["İtfaiyeci",54000,true],
+      kindergarten:["Okul öncesi öğretmeni",43000,false],
+      primary:["Öğretmen",49000,false],
+      highschool:["Öğretmen",53000,false],
+      university:["Akademisyen",68000,false],
+      hotel:["Otel çalışanı",38000,true],
+      museum:["Müze rehberi",36000,false],
+      park:["Park görevlisi",31000,false],
+      playground:["Park görevlisi",31000,false],
+      pool:["Cankurtaran",37000,false],
+      sportsfield:["Spor tesisi görevlisi",35000,false]
+    };
+    const openings=[];
+    for(const building of this.items) {
+      if(!building.workerCapacity) continue;
+      const [job,salary,nightWorker]=roles[building.id]||["Belediye çalışanı",40000,false];
+      for(let slot=0;slot<building.workerCapacity&&openings.length<this.population;slot++) {
+        openings.push({job,salary,workplace:building.label,nightWorker});
+      }
+    }
+    const employment=openings[index]||{job:"İş arıyor",salary:0,workplace:"-",nightWorker:false};
+    const variation=0.9+((index*37)%21)/100;
+    return {
+      id:index,
+      name:`${firstNames[index%firstNames.length]} ${surnames[Math.floor(index/firstNames.length)%surnames.length]}`,
+      age:18+(index*7)%51,
+      ...employment,
+      salary:employment.salary?Math.round(employment.salary*variation/100)*100:0,
+      balance:Math.floor(Number(this.citizenAccounts?.[index])||0)
+    };
+  }
+
   update(delta) {
     this.accumulator += delta * this.speed;
     if (this.accumulator < 1) return;
@@ -257,6 +359,10 @@ export class GameState {
     const income = this.population * 18 + this.items.length * 35 + this.tourists * 12;
     const expenses = this.items.reduce((sum,item)=>sum+(item.maintenance||0),0);
     this.budget += income - expenses;
+    for(let index=0;index<Math.min(60,Math.max(0,this.population));index++) {
+      const salary=this.getCitizenProfile(index).salary;
+      if(salary) this.citizenAccounts[index]=(Number(this.citizenAccounts[index])||0)+salary/30;
+    }
     this.recalculateServices();
     this.generateIncident();
     this.save();
@@ -273,13 +379,15 @@ export class GameState {
     const water=count("utilities","watertower")+count("utilities","waterplant");
     const roads=count("road");
     const parks=count("tourism","park");
+    const playAreas=count("recreation");
+    const playgrounds=count("recreation","playground");
     this.health=Math.max(0,Math.min(100,70+health*18-water*4-health*4));
     this.education=Math.max(0,Math.min(100,55+education*15-this.population*0.02));
     this.security=Math.max(0,Math.min(100,55+police*15+fire*10));
     this.infrastructure=Math.max(0,Math.min(100,45+roads*3+power*10+water*12));
-    this.environment=Math.max(15,Math.min(100,82+parks*6-this.items.filter((item)=>item.category==="industry").length*8));
+    this.environment=Math.max(15,Math.min(100,82+parks*6+playgrounds*3-this.items.filter((item)=>item.category==="industry").length*8));
     const services=this.health+this.education+this.security+this.infrastructure+this.environment;
-    this.happiness=Math.max(5,Math.min(100,Math.round(services/5-this.items.filter((item)=>item.category==="industry").length*2)));
+    this.happiness=Math.max(5,Math.min(100,Math.round(services/5+playAreas*2-this.items.filter((item)=>item.category==="industry").length*2)));
     if (housing>0 && this.population===0) this.population=count("housing","house")*8+count("housing","apartment")*85+count("housing","villa")*18;
   }
 
@@ -307,7 +415,7 @@ export class GameState {
       roads:this.roads,houses:this.houses,items:this.items,health:this.health,education:this.education,
       security:this.security,infrastructure:this.infrastructure,environment:this.environment,incidents:this.incidents,
       worldInitialized:this.worldInitialized,startingBudgetInitialized:this.startingBudgetInitialized,
-      undoStack:this.undoStack,claimedJobs:this.claimedJobs
+      undoStack:this.undoStack,claimedJobs:this.claimedJobs,citizenAccounts:this.citizenAccounts
     }));
   }
 
@@ -318,7 +426,7 @@ export class GameState {
       roads:this.roads,houses:this.houses,items:this.items,health:this.health,education:this.education,
       security:this.security,infrastructure:this.infrastructure,environment:this.environment,incidents:this.incidents,
       worldInitialized:this.worldInitialized,startingBudgetInitialized:this.startingBudgetInitialized,
-      undoStack:this.undoStack,claimedJobs:this.claimedJobs
+      undoStack:this.undoStack,claimedJobs:this.claimedJobs,citizenAccounts:this.citizenAccounts
     }), updatedAt:Date.now() };
   }
 
@@ -329,6 +437,7 @@ export class GameState {
       if (!Array.isArray(this.items)) this.items=[];
       if (!Array.isArray(this.undoStack)) this.undoStack=[];
       if (!Array.isArray(this.claimedJobs)) this.claimedJobs=[];
+      if (!this.citizenAccounts||typeof this.citizenAccounts!=="object") this.citizenAccounts={};
       if (!data.startingBudgetInitialized) {
         this.budget=Math.max(1000000,Number(this.budget)||0);
         this.startingBudgetInitialized=true;
